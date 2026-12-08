@@ -1,29 +1,27 @@
 """Figure 3: countries and territories with no gauges, by World Bank income group.
 
-Reads:  <GAUGE_DATA_DIR>/master_catalog_with_metadata.csv
+Reads:  <GAUGE_DUCKDB>   (see gauge_db.py)
         <GAUGE_DATA_DIR>/country_shapefile/WB_GAD_ADM0.shp
         World Bank API, official income classification (current) -- needs internet
 Writes: latex/figures/fig03_missing_countries_income.png
 
 GAUGE_DATA_DIR defaults to the repo's gauge_tables/ folder.
 
-Gauges are matched to countries by the catalog's ISO_A3 column.
+Gauges are matched to countries by the country polygon they fall in (see gauge_db.assign_countries).
 """
 import json
-import os
 import urllib.request
 from datetime import date
 from pathlib import Path
 
 import cartopy.crs as ccrs
-import geopandas as gpd
 import matplotlib.pyplot as plt
-import pandas as pd
 from matplotlib.patches import Patch
 from shapely.geometry import box
 
+from gauge_db import assign_countries, load_countries, load_gauges
+
 REPO_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.environ.get("GAUGE_DATA_DIR", REPO_DIR / "gauge_tables"))
 OUTPUT = REPO_DIR / "latex" / "figures" / "fig03_missing_countries_income.png"
 
 # Color map for income groups
@@ -65,8 +63,8 @@ if date.today() >= NEXT_RECLASSIFICATION:
     print(f"WARNING: the World Bank reclassifies every 1 July. The API has probably moved past "
           f"{CLASSIFICATION_YEAR}; update tab:gni-categories in the paper to match.\n")
 
-gauges = pd.read_csv(DATA_DIR / "master_catalog_with_metadata.csv", low_memory=False)
-countries = gpd.read_file(DATA_DIR / "country_shapefile" / "WB_GAD_ADM0.shp")
+countries = load_countries()
+gauges = assign_countries(load_gauges(), countries)
 
 # --- One row per country/territory (some are split across several polygons) ---
 countries = countries.dissolve(by='ISO_A3', as_index=False)

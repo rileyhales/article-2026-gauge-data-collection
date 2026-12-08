@@ -10,3 +10,4 @@ dependencies:
   - contextily
   - pyarrow
   - rasterio
+  - python-duckdb

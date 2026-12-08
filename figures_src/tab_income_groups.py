@@ -1,6 +1,6 @@
 """Table: gauges, people, and land area per gauge by World Bank income group (excluding the USA).
 
-Reads:  <GAUGE_DATA_DIR>/master_catalog_with_metadata.csv
+Reads:  <GAUGE_DUCKDB>   (see gauge_db.py)
         <GAUGE_DATA_DIR>/country_shapefile/WB_GAD_ADM0.shp
         World Bank API -- needs internet:
           official income classification (current)
@@ -10,14 +10,13 @@ Writes: latex/tables/tab_income_groups.tex   (the tabular only; caption and labe
 
 GAUGE_DATA_DIR defaults to the repo's gauge_tables/ folder.
 
-Gauges are matched to countries by the catalog's ISO_A3 column. Countries and territories come
-from the World Bank shapefile; those without an income classification are left out. French
-overseas departments (GLP, MTQ, GUF, REU, MYT) are counted as France, as the World Bank does. Per-gauge
-values are group totals divided by the group's total gauges, so countries with no gauges add
-to the people and area but not to the gauges.
+Gauges are matched to countries by the country polygon they fall in (see
+gauge_db.assign_countries). Countries and territories come from the World Bank shapefile; those
+without an income classification are left out. French overseas departments (GLP, MTQ, GUF, REU,
+MYT) are counted as France, as the World Bank does. Per-gauge values are group totals divided by
+the group's total gauges, so countries with no gauges add to the people and area but not to the gauges.
 """
 import json
-import os
 import urllib.request
 from datetime import date
 from pathlib import Path
@@ -26,8 +25,9 @@ import geopandas as gpd
 import pandas as pd
 from shapely.geometry import box
 
+from gauge_db import assign_countries, load_countries, load_gauges
+
 REPO_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.environ.get("GAUGE_DATA_DIR", REPO_DIR / "gauge_tables"))
 OUTPUT = REPO_DIR / "latex" / "tables" / "tab_income_groups.tex"
 
 INCOME_GROUPS = ['Low income', 'Lower middle income', 'Upper middle income', 'High income']
@@ -70,8 +70,8 @@ if date.today() >= NEXT_RECLASSIFICATION:
     print(f"WARNING: the World Bank reclassifies every 1 July. The API has probably moved past "
           f"{CLASSIFICATION_YEAR}; update tab:gni-categories in the paper to match.\n")
 
-gauges = pd.read_csv(DATA_DIR / "master_catalog_with_metadata.csv", low_memory=False)
-countries = gpd.read_file(DATA_DIR / "country_shapefile" / "WB_GAD_ADM0.shp")
+countries = load_countries()
+gauges = assign_countries(load_gauges(), countries)
 
 # --- One row per country/territory (some are split across several polygons) ---
 countries = countries.dissolve(by='ISO_A3', as_index=False)

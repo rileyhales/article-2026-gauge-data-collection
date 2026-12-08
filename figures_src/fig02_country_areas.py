@@ -1,29 +1,28 @@
 """Figure 2: distribution of the areas of countries and territories with and without gauges.
 
-Reads:  <GAUGE_DATA_DIR>/master_catalog_with_metadata.csv
+Reads:  <GAUGE_DUCKDB>   (see gauge_db.py)
         <GAUGE_DATA_DIR>/country_shapefile/WB_GAD_ADM0.shp
         World Bank API, land area (AG.LND.TOTL.K2), most recent year -- needs internet
 Writes: latex/figures/fig02_country_areas.png
 
 GAUGE_DATA_DIR defaults to the repo's gauge_tables/ folder.
 
-Gauges are matched to countries by the catalog's ISO_A3 column. Area comes from
-World Bank land area; places without a World Bank value fall back to the area of
-their boundary polygon in an equal-area projection.
+Gauges are matched to countries by the country polygon they fall in (see
+gauge_db.assign_countries). Area comes from World Bank land area; places without a
+World Bank value fall back to the area of their boundary polygon in an equal-area projection.
 """
 import json
-import os
 import urllib.request
 from pathlib import Path
 
 import geopandas as gpd
 import matplotlib.pyplot as plt
 import numpy as np
-import pandas as pd
 from shapely.geometry import box
 
+from gauge_db import assign_countries, load_countries, load_gauges
+
 REPO_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = Path(os.environ.get("GAUGE_DATA_DIR", REPO_DIR / "gauge_tables"))
 OUTPUT = REPO_DIR / "latex" / "figures" / "fig02_country_areas.png"
 
 RHODE_ISLAND_KM2 = 3000  # size comparison used in the paper text
@@ -47,8 +46,8 @@ def equal_area_km2(geom):
     return halves.to_crs("ESRI:54034").area.sum() / 1e6  # World Cylindrical Equal Area
 
 
-gauges = pd.read_csv(DATA_DIR / "master_catalog_with_metadata.csv", low_memory=False)
-countries = gpd.read_file(DATA_DIR / "country_shapefile" / "WB_GAD_ADM0.shp")
+countries = load_countries()
+gauges = assign_countries(load_gauges(), countries)
 
 # --- One row per country/territory (some are split across several polygons) ---
 countries = countries.dissolve(by='ISO_A3', as_index=False)

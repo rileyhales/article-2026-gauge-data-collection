@@ -1,6 +1,6 @@
 """Figure 4: share of gauges vs share of land area in each Köppen climate group.
 
-Reads:  <GAUGE_DATA_DIR>/master_catalog_with_metadata.csv
+Reads:  <GAUGE_DUCKDB>   (see gauge_db.py)
         <GAUGE_DATA_DIR>/koppen_geiger/1991_2020/koppen_geiger_0p00833333.tif
 Writes: latex/figures/fig04_koppen_climate.png
 
@@ -17,6 +17,8 @@ import numpy as np
 import pandas as pd
 import rasterio
 from rasterio.windows import Window
+
+from gauge_db import load_gauges
 
 REPO_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("GAUGE_DATA_DIR", REPO_DIR / "gauge_tables"))
@@ -65,9 +67,7 @@ def land_area_by_class(src, strip_rows=1000):
     return area
 
 
-gauges = pd.read_csv(DATA_DIR / "master_catalog_with_metadata.csv", low_memory=False)
-gauges['latitude'] = pd.to_numeric(gauges['latitude'], errors='coerce')
-gauges['longitude'] = pd.to_numeric(gauges['longitude'], errors='coerce')
+gauges = load_gauges()
 located = gauges.dropna(subset=['latitude', 'longitude'])
 
 with rasterio.open(KOPPEN_TIF) as src:
@@ -93,7 +93,6 @@ summary = pd.DataFrame({
 summary['pct_gauges'] = 100 * summary['gauges'] / summary['gauges'].sum()
 summary['pct_area'] = 100 * summary['area_km2'] / summary['area_km2'].sum()
 
-print(f"Gauges in catalog: {len(gauges):,}")
 print(f"Skipped (no coordinates): {len(gauges) - len(located):,}")
 print(f"On an ocean pixel, moved to nearest land: {len(on_ocean) - unclassified:,}")
 print(f"No land within {SEARCH_RADIUS} pixels (not counted): {unclassified:,}")

@@ -1,6 +1,6 @@
 """Figure 5 data prep, step 2: the land area upstream of every gauge (rerun when the catalog changes).
 
-Reads:  out/fig05_river_translation.csv                    (from fig05_translate_river_ids.py)
+Reads:  <GAUGE_DUCKDB>                                      gauged v3 rivers (see gauge_db.py)
         <GEOGLOWS_V3_DIR>/global/metadata.parquet          v3 river network
         <GEOGLOWS_V3_DIR>/region=<id>/catchments_<id>.geo.parquet
         <GAUGE_DATA_DIR>/koppen_geiger/1991_2020/koppen_geiger_0p00833333.tif   (total land area for coverage %)
@@ -10,7 +10,8 @@ Writes: out/fig05_watersheds.parquet                 simplified to ~1 km (kept l
 GAUGE_DATA_DIR defaults to the repo's gauge_tables/ folder.
 GEOGLOWS_V3_DIR defaults to ../gauge-paper/hydrography_v3 (RFS / GEOGLOWS v3 hydrography).
 
-An area counts as covered if any gauge is downstream of it. The v3 network is ordered so that
+An area counts as covered if any gauge is downstream of it. Gauges are those whose river match in
+the DuckDB is final (river_status = 'assigned'); their river IDs are already v3. The v3 network is ordered so that
 everything upstream of a river is the block of riverIndex values from riverIndex - upstreamCount
 to riverIndex. Catchments are merged one region at a time with the fast "coverage" union, then
 repaired; only the merged area and a simplified outline are kept in memory. Per-region files in
@@ -34,10 +35,11 @@ import shapely
 from rasterio.windows import Window
 from shapely.geometry import box
 
+from gauge_db import load_gauged_rivers
+
 REPO_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("GAUGE_DATA_DIR", REPO_DIR / "gauge_tables"))
 V3_DIR = Path(os.environ.get("GEOGLOWS_V3_DIR", REPO_DIR.parent / "gauge-paper" / "hydrography_v3"))
-TRANSLATION = REPO_DIR / "out" / "fig05_river_translation.csv"
 KOPPEN_TIF = DATA_DIR / "koppen_geiger" / "1991_2020" / "koppen_geiger_0p00833333.tif"
 FULL_DIR = REPO_DIR / "out" / "fig05_watersheds_v3"
 OUTPUT = REPO_DIR / "out" / "fig05_watersheds.parquet"
@@ -74,13 +76,8 @@ def land_area_km2(src, south_limit=-90.0, strip_rows=1000):
 started = time.time()
 wanted = set(sys.argv[1:])
 
-# --- Gauged v3 rivers (translated from the catalog's v2 river IDs) ---
-translation = pd.read_csv(TRANSLATION)
-per_river = translation.drop_duplicates('v2_river_id')
-left_out = per_river['method'].str.startswith('left out')
-print(f"Gauged rivers: {len(per_river):,} ({per_river['gauges'].sum():,} gauges); "
-      f"left out {left_out.sum():,} ({per_river.loc[left_out, 'gauges'].sum():,} gauges)")
-gauged = translation['v3_river_id'].dropna().astype('int64').unique()
+# --- Gauged v3 rivers ---
+gauged = load_gauged_rivers()
 
 # --- Everything upstream of a gauged river: the riverIndex block ending at each one ---
 network = pd.read_parquet(V3_DIR / "global" / "metadata.parquet",

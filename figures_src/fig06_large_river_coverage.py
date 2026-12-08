@@ -1,12 +1,13 @@
 """Figure 6: large rivers (more than 50,000 km² upstream), coloured by whether a gauge is at or below them.
 
-Reads:  out/fig05_river_translation.csv            (from fig05_translate_river_ids.py)
+Reads:  <GAUGE_DUCKDB>                              gauged v3 rivers (see gauge_db.py)
         <GEOGLOWS_V3_DIR>/global/metadata.parquet  v3 river network
 Writes: latex/figures/fig06_large_river_coverage.png
 
 GEOGLOWS_V3_DIR defaults to ../gauge-paper/hydrography_v3 (RFS / GEOGLOWS v3 hydrography).
 
-A river counts as gauged if any gauge is at or downstream of it, the same rule as Figure 5. Each
+A river counts as gauged if any gauge is at or downstream of it, the same rule (and the same
+gauges, river_status = 'assigned') as Figure 5. Each
 reach is drawn as a line from its own point to the point of the river it flows into, with the line
 width growing with upstream area.
 """
@@ -21,9 +22,10 @@ import pandas as pd
 from matplotlib.collections import LineCollection
 from matplotlib.lines import Line2D
 
+from gauge_db import load_gauged_rivers
+
 REPO_DIR = Path(__file__).resolve().parent.parent
 V3_DIR = Path(os.environ.get("GEOGLOWS_V3_DIR", REPO_DIR.parent / "gauge-paper" / "hydrography_v3"))
-TRANSLATION = REPO_DIR / "out" / "fig05_river_translation.csv"
 OUTPUT = REPO_DIR / "latex" / "figures" / "fig06_large_river_coverage.png"
 
 MIN_AREA_KM2 = 50_000
@@ -35,7 +37,7 @@ network = pd.read_parquet(V3_DIR / "global" / "metadata.parquet",
                           columns=['riverId', 'nextRiverId', 'riverIndex', 'upstreamCount',
                                    'USContArea', 'Length', 'lat', 'lon'])
 network = network.sort_values('riverIndex').reset_index(drop=True)
-gauged = pd.read_csv(TRANSLATION)['v3_river_id'].dropna().astype('int64').unique()
+gauged = load_gauged_rivers()
 at_gauge = network[network['riverId'].isin(gauged)]
 marks = np.zeros(len(network) + 1, dtype=np.int64)
 np.add.at(marks, (at_gauge['riverIndex'] - at_gauge['upstreamCount']).to_numpy(), 1)
